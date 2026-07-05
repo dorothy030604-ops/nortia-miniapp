@@ -88,6 +88,28 @@ function svgEl(tag, attrs) {
   return el;
 }
 
+function clampTextToSafeZone(textEl, viewBoxSize, margin) {
+  // Не даёт центру текста подойти к краю viewBox ближе, чем на margin
+  // (учитывая фактический рендер-размер текста, а не только его якорь).
+  const bbox = textEl.getBBox();
+  let dx = 0, dy = 0;
+
+  if (bbox.x < margin) {
+    dx = margin - bbox.x;
+  } else if (bbox.x + bbox.width > viewBoxSize - margin) {
+    dx = (viewBoxSize - margin) - (bbox.x + bbox.width);
+  }
+
+  if (bbox.y < margin) {
+    dy = margin - bbox.y;
+  } else if (bbox.y + bbox.height > viewBoxSize - margin) {
+    dy = (viewBoxSize - margin) - (bbox.y + bbox.height);
+  }
+
+  if (dx !== 0) textEl.setAttribute("x", parseFloat(textEl.getAttribute("x")) + dx);
+  if (dy !== 0) textEl.setAttribute("y", parseFloat(textEl.getAttribute("y")) + dy);
+}
+
 function renderChart(chart) {
   const svg = document.getElementById("chart");
   const cx = 170, cy = 170;
@@ -122,6 +144,7 @@ function renderChart(chart) {
   });
   ascLabel.textContent = "ASC";
   svg.appendChild(ascLabel);
+  clampTextToSafeZone(ascLabel, 340, 20);
 
   const detail = document.getElementById("detail");
   const entries = Object.entries(chart.planets);
