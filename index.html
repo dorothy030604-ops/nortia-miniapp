@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Nortia — натальная карта</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F7F3EC;
+    color: #3B3833;
+    font-family: Georgia, serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 40px;
+    min-height: 100vh;
+  }
+  .brand { letter-spacing: 3px; font-size: 14px; margin-bottom: 2px; }
+  .subtitle { letter-spacing: 2px; font-size: 10px; color: #C9BFA9; margin-bottom: 20px; }
+  svg { touch-action: manipulation; }
+  .planet-node { cursor: pointer; }
+  #detail {
+    margin-top: 20px;
+    min-height: 60px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.6;
+    max-width: 320px;
+  }
+  #detail b { font-weight: normal; border-bottom: 1px solid #B08D57; padding-bottom: 2px; }
+  #error {
+    color: #A3543D;
+    text-align: center;
+    font-size: 14px;
+    margin-top: 40px;
+    max-width: 300px;
+  }
+</style>
+</head>
+<body>
+
+<div class="brand">NORTIA</div>
+<div class="subtitle">NATAL CHART</div>
+
+<svg id="chart" viewBox="0 0 340 340" width="300" height="300"></svg>
+<div id="detail">Нажми на планету, чтобы увидеть детали</div>
+<div id="error" style="display:none;"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const ZODIAC_GLYPHS = ["♈","♉","♊","♋","♌","♍","♎","♏","♐","♑","♒","♓"];
+const ZODIAC_ORDER = ["Овен","Телец","Близнецы","Рак","Лев","Дева","Весы","Скорпион","Стрелец","Козерог","Водолей","Рыбы"];
+const PLANET_GLYPHS = {
+  "Солнце": "☉", "Луна": "☽", "Меркурий": "☿", "Венера": "♀",
+  "Марс": "♂", "Юпитер": "♃", "Сатурн": "♄", "Уран": "♅",
+  "Нептун": "♆", "Плутон": "♇",
+};
+
+const COLOR_LINE = "#3B3833";
+const COLOR_LINE_SOFT = "#C9BFA9";
+const COLOR_ACCENT = "#B08D57";
+const COLOR_BG = "#F7F3EC";
+
+function getChartData() {
+  const params = new URLSearchParams(window.location.search);
+  const encoded = params.get("data");
+  if (!encoded) return null;
+  try {
+    const json = decodeURIComponent(escape(atob(encoded)));
+    return JSON.parse(json);
+  } catch (e) {
+    return null;
+  }
+}
+
+function polarToXY(cx, cy, radius, longitudeDeg, ascendantDeg) {
+  const angle = (180 - (longitudeDeg - ascendantDeg)) * Math.PI / 180;
+  return { x: cx + radius * Math.cos(angle), y: cy - radius * Math.sin(angle) };
+}
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+
+function renderChart(chart) {
+  const svg = document.getElementById("chart");
+  const cx = 170, cy = 170;
+  const outerR = 155, zodiacR = 132, innerR = 68, planetR = 100;
+
+  const ascSignIdx = ZODIAC_ORDER.indexOf(chart.ascendant.sign);
+  const ascendantDeg = ascSignIdx * 30 + chart.ascendant.degree;
+
+  svg.appendChild(svgEl("circle", { cx, cy, r: outerR, fill: "none", stroke: COLOR_LINE, "stroke-width": 1.5 }));
+  svg.appendChild(svgEl("circle", { cx, cy, r: zodiacR, fill: "none", stroke: COLOR_LINE_SOFT, "stroke-width": 1 }));
+  svg.appendChild(svgEl("circle", { cx, cy, r: innerR, fill: "none", stroke: COLOR_LINE_SOFT, "stroke-width": 1 }));
+
+  for (let i = 0; i < 12; i++) {
+    const startDeg = i * 30;
+    const p1 = polarToXY(cx, cy, innerR, startDeg, ascendantDeg);
+    const p2 = polarToXY(cx, cy, outerR, startDeg, ascendantDeg);
+    svg.appendChild(svgEl("line", { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: COLOR_LINE_SOFT, "stroke-width": 0.75 }));
+
+    const midDeg = startDeg + 15;
+    const gp = polarToXY(cx, cy, (outerR + zodiacR) / 2, midDeg, ascendantDeg);
+    const t = svgEl("text", { x: gp.x, y: gp.y, "font-size": 14, fill: COLOR_LINE, "text-anchor": "middle", "dominant-baseline": "central" });
+    t.textContent = ZODIAC_GLYPHS[i];
+    svg.appendChild(t);
+  }
+
+  const ascP1 = polarToXY(cx, cy, innerR, ascendantDeg, ascendantDeg);
+  const ascP2 = polarToXY(cx, cy, outerR, ascendantDeg, ascendantDeg);
+  svg.appendChild(svgEl("line", { x1: ascP1.x, y1: ascP1.y, x2: ascP2.x, y2: ascP2.y, stroke: COLOR_ACCENT, "stroke-width": 2 }));
+  const ascLabel = svgEl("text", {
+    x: ascP2.x + (ascP2.x - cx) * 0.1, y: ascP2.y + (ascP2.y - cy) * 0.1,
+    "font-size": 10, fill: COLOR_ACCENT, "text-anchor": "middle"
+  });
+  ascLabel.textContent = "ASC";
+  svg.appendChild(ascLabel);
+
+  const detail = document.getElementById("detail");
+  const entries = Object.entries(chart.planets);
+
+  entries.forEach(([name, data]) => {
+    const signIdx = ZODIAC_ORDER.indexOf(data.sign);
+    const totalDeg = signIdx * 30 + data.degree;
+    const pos = polarToXY(cx, cy, planetR, totalDeg, ascendantDeg);
+
+    const g = svgEl("g", { class: "planet-node" });
+    g.appendChild(svgEl("circle", { cx: pos.x, cy: pos.y, r: 15, fill: COLOR_BG, stroke: COLOR_LINE, "stroke-width": 0.75 }));
+    const glyphText = svgEl("text", {
+      x: pos.x, y: pos.y, "font-size": 16, fill: COLOR_LINE,
+      "text-anchor": "middle", "dominant-baseline": "central"
+    });
+    glyphText.textContent = PLANET_GLYPHS[name] || "•";
+    g.appendChild(glyphText);
+
+    g.addEventListener("click", () => {
+      detail.innerHTML = `<b>${name} в ${data.sign} (${data.degree}°)</b><br>Дом: транзитная позиция`;
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+    });
+
+    svg.appendChild(g);
+  });
+}
+
+const chartData = getChartData();
+if (chartData) {
+  renderChart(chartData);
+} else {
+  document.getElementById("chart").style.display = "none";
+  document.getElementById("detail").style.display = "none";
+  document.getElementById("error").style.display = "block";
+  document.getElementById("error").textContent =
+    "Не удалось загрузить данные карты. Открой это через кнопку в боте Nortia.";
+}
+</script>
+</body>
+</html>
